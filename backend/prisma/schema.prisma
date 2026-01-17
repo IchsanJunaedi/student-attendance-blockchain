@@ -1,0 +1,183 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  // Note: URL is configured in prisma.config.ts for Prisma 7.x
+}
+
+// User roles enum
+enum Role {
+  STUDENT
+  LECTURER
+  ADMIN
+}
+
+// Attendance status enum
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+// User model - stores all users (students, lecturers, admins)
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  password      String
+  name          String
+  role          Role
+  nimNip        String?   @map("nim_nip") // NIM for students, NIP for lecturers
+  phone         String?
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  wallet              Wallet?
+  attendanceRecords   AttendanceRecord[]
+  coursesAsLecturer   Course[]           @relation("LecturerCourses")
+  enrolledCourses     CourseEnrollment[]
+
+  @@map("users")
+}
+
+// Course model
+model Course {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String?
+  credits     Int      @default(3)
+  semester    String
+  lecturerId  String   @map("lecturer_id")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  lecturer            User                 @relation("LecturerCourses", fields: [lecturerId], references: [id])
+  attendanceSessions  AttendanceSession[]
+  enrollments         CourseEnrollment[]
+
+  @@map("courses")
+}
+
+// Course enrollment (many-to-many between students and courses)
+model CourseEnrollment {
+  id         String   @id @default(uuid())
+  studentId  String   @map("student_id")
+  courseId   String   @map("course_id")
+  enrolledAt DateTime @default(now()) @map("enrolled_at")
+
+  // Relations
+  student User   @relation(fields: [studentId], references: [id])
+  course  Course @relation(fields: [courseId], references: [id])
+
+  @@unique([studentId, courseId])
+  @@map("course_enrollments")
+}
+
+// Attendance session - created by lecturer for each class meeting
+model AttendanceSession {
+  id              String    @id @default(uuid())
+  courseId        String    @map("course_id")
+  title           String?
+  qrCode          String?   @unique @map("qr_code")
+  startTime       DateTime  @map("start_time")
+  endTime         DateTime? @map("end_time")
+  isActive        Boolean   @default(true) @map("is_active")
+  blockchainTxHash String?  @map("blockchain_tx_hash")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  course            Course             @relation(fields: [courseId], references: [id])
+  attendanceRecords AttendanceRecord[]
+
+  @@map("attendance_sessions")
+}
+
+// Attendance record - individual student attendance entry
+model AttendanceRecord {
+  id                  String           @id @default(uuid())
+  sessionId           String           @map("session_id")
+  studentId           String           @map("student_id")
+  status              AttendanceStatus @default(PRESENT)
+  timestamp           DateTime         @default(now())
+  latitude            Float?
+  longitude           Float?
+  deviceInfo          String?          @map("device_info")
+  blockchainTxHash    String?          @map("blockchain_tx_hash")
+  livenessCheckPassed Boolean          @default(false) @map("liveness_check_passed")
+  livenessChallenge   String?          @map("liveness_challenge")
+  isValid             Boolean          @default(true) @map("is_valid")
+  invalidReason       String?          @map("invalid_reason")
+  tokenId             String?          @map("token_id") // Anonymous token ID
+  createdAt           DateTime         @default(now()) @map("created_at")
+
+  // Relations
+  session AttendanceSession @relation(fields: [sessionId], references: [id])
+  student User              @relation(fields: [studentId], references: [id])
+
+  @@unique([sessionId, studentId])
+  @@map("attendance_records")
+}
+
+// Wallet - for token balance management
+model Wallet {
+  id           String   @id @default(uuid())
+  userId       String   @unique @map("user_id")
+  address      String?  @unique // Blockchain wallet address
+  tokenBalance Decimal  @default(0) @map("token_balance") @db.Decimal(18, 8)
+  totalEarned  Decimal  @default(0) @map("total_earned") @db.Decimal(18, 8)
+  totalSpent   Decimal  @default(0) @map("total_spent") @db.Decimal(18, 8)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user         User              @relation(fields: [userId], references: [id])
+  transactions WalletTransaction[]
+
+  @@map("wallets")
+}
+
+// Wallet transactions for history tracking
+model WalletTransaction {
+  id          String   @id @default(uuid())
+  walletId    String   @map("wallet_id")
+  type        String   // MINT, REWARD, PENALTY, TRANSFER
+  amount      Decimal  @db.Decimal(18, 8)
+  description String?
+  sessionId   String?  @map("session_id")
+  txHash      String?  @map("tx_hash")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  // Relations
+  wallet Wallet @relation(fields: [walletId], references: [id])
+
+  @@map("wallet_transactions")
+}
+
+// Blockchain log - stores all blockchain transactions
+model BlockchainLog {
+  id             String    @id @default(uuid())
+  txHash         String    @unique @map("tx_hash")
+  action         String    // ATTENDANCE_CLAIMED, TOKEN_MINTED, TOKEN_DECREMENTED, etc.
+  payload        Json?
+  status         String    @default("PENDING") // PENDING, CONFIRMED, FAILED
+  blockNumber    Int?      @map("block_number")
+  gasUsed        String?   @map("gas_used")
+  isValid        Boolean   @default(true) @map("is_valid")
+  studentTokenId String?   @map("student_token_id") // Anonymous ID for privacy
+  sessionId      String?   @map("session_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  confirmedAt    DateTime? @map("confirmed_at")
+
+  @@map("blockchain_logs")
+}
