@@ -1,0 +1,24 @@
+{
+  "name": "student-attendance-blockchain",
+  "version": "1.0.0",
+  "description": "Sistem Presensi Digital STMIK Tazkia - Blockchain-based Student Attendance System",
+  "private": true,
+  "scripts": {
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:backend": "cd backend && npm run start:dev",
+    "build:frontend": "cd frontend && npm run build",
+    "build:backend": "cd backend && npm run build",
+    "compile:contracts": "cd contracts && npx hardhat compile",
+    "test:contracts": "cd contracts && npx hardhat test",
+    "install:all": "npm install && cd frontend && npm install && cd ../backend && npm install && cd ../contracts && npm install"
+  },
+  "keywords": [
+    "blockchain",
+    "attendance",
+    "ethereum",
+    "nextjs",
+    "nestjs"
+  ],
+  "author": "STMIK Tazkia",
+  "license": "MIT"
+}
